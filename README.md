@@ -1,9 +1,9 @@
 # NutriComunidadAPI
 
-API REST de **NutriComunidad**: gestiona cuentas y roles, beneficiarios, organizaciones, comercios,
-el catálogo de alimentos y recetas, las solicitudes de apoyo, las entregas, las donaciones y el
-inventario con sus lotes. La consume el frontend
-[NutriComunidad](https://github.com/DiegoNIX75/NutriComunidad).
+API REST de **NutriComunidad**, una plataforma diseñada para reducir el desperdicio de alimentos y combatir la inseguridad alimentaria. 
+Gestiona cuentas, roles, beneficiarios, organizaciones, comercios, catálogos de alimentos y recetas, solicitudes de apoyo, entregas, donaciones e inventario por lotes.
+
+Este servicio es consumido por el frontend oficial: [NutriComunidad](https://github.com/DiegoNIX75/NutriComunidad).
 
 ## Integrantes
 
