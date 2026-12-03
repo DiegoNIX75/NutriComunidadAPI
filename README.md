@@ -58,3 +58,55 @@ sql/schema.sql     Esquema de la base de datos (idempotente) y roles iniciales
 postman/           Colección y entorno de Postman
 Dockerfile         Imagen para el despliegue (Render)
 ```
+
+## Requisitos previos
+
+- JDK 17 (si no está instalado, Gradle lo descarga automáticamente)
+- Git
+- Una base PostgreSQL; recomendado [Neon](https://neon.tech)
+- Docker, solo para construir la imagen localmente (opcional)
+
+## Instalación
+
+```bash
+git clone https://github.com/DiegoNIX75/NutriComunidadAPI.git
+cd NutriComunidadAPI
+git switch develop
+```
+
+## Variables de entorno
+
+Copia `.env.example` como `.env` en la raíz y completa los valores. El archivo `.env` no se sube al
+repositorio.
+
+| Variable | Descripción |
+| --- | --- |
+| `DB_URL` | URL JDBC, por ejemplo `jdbc:postgresql://<host>.neon.tech/<base>?sslmode=require` |
+| `DB_USER` / `DB_PASSWORD` | Usuario y contraseña de la base |
+| `JWT_SECRET` | Cadena aleatoria de **al menos 32 caracteres** (la aplicación no arranca sin ella) |
+| `JWT_EXPIRACION_HORAS` | Vigencia del token (por defecto 8) |
+| `CORS_ORIGENES` | Orígenes permitidos separados por coma, con protocolo y sin `/` final. Ejemplo: `http://localhost:*,https://<frontend>.vercel.app`. Si está vacío se permite `http://localhost:*` |
+| `PORT` | Puerto HTTP (por defecto 8080; Render lo asigna automáticamente) |
+| `ADMIN_CORREO` / `ADMIN_PASSWORD` | Opcionales: crean el primer Administrador al iniciar si el correo no existe |
+| `DB_POOL_MAX` | Opcional: tamaño máximo del pool de conexiones (por defecto 5) |
+
+## Base de datos
+
+1. En el *SQL Editor* de Neon ejecuta `sql/schema.sql`. Crea las tablas, las llaves, las restricciones y
+   los 4 roles. Es idempotente: puede ejecutarse varias veces sin perder datos.
+2. En la cadena de conexión de Neon usa el host **sin `-pooler`** y conviértela al formato JDBC:
+   `postgresql://usuario:contraseña@host/base?sslmode=require` → `DB_URL=jdbc:postgresql://host/base?sslmode=require`,
+   con `DB_USER` y `DB_PASSWORD` por separado.
+
+## Ejecución local
+
+```bash
+./gradlew bootRun        # Windows: gradlew.bat bootRun
+```
+
+La API queda en `http://localhost:8080`. Comprobación: `GET /api/health/db` debe responder
+«Conexión a la base de datos correcta».
+
+- Sin Neon: `./gradlew bootTestRun` levanta la API con un PostgreSQL embebido y temporal.
+- Pruebas: `./gradlew test` (38 pruebas: JWT, servicios, validaciones e integración completa).
+- Docker: `docker build -t nutricomunidad-api .` y `docker run --env-file .env -p 8080:8080 nutricomunidad-api`.
