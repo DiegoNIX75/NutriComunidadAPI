@@ -1,327 +1,164 @@
-# NutriComunidad API
+# NutriComunidadAPI
 
-API REST desarrollada con **Java** y **Spring Boot** para gestionar la información de NutriComunidad: comercios que donan alimentos, organizaciones que los reciben y distribuyen, beneficiarios, donaciones y usuarios del sistema.
+API REST de **NutriComunidad**: gestiona cuentas y roles, beneficiarios, organizaciones, comercios,
+el catálogo de alimentos y recetas, las solicitudes de apoyo, las entregas, las donaciones y el
+inventario con sus lotes. La consume el frontend
+[NutriComunidad](https://github.com/DiegoNIX75/NutriComunidad).
 
-## Tabla de contenidos
+## Integrantes
 
-- [Descripción](#descripción)
-- [Tecnologías](#tecnologías)
-- [Integrantes del equipo](#integrantes-del-equipo)
-- [Estructura del proyecto](#estructura-del-proyecto)
-- [Módulos y endpoints](#módulos-y-endpoints)
-- [Estructuras de datos](#estructuras-de-datos)
-- [Instalación y ejecución](#instalación-y-ejecución)
-- [Notas y limitaciones](#notas-y-limitaciones)
+| Autor | Contacto |
+| --- | --- |
+| Diego Alberto Juárez Angulo | diegoangulo967@gmail.com |
+| Gael Alejandro Cerrillo Escanero | gace220106@gmail.com |
 
----
+## Objetivo del backend
 
-## Descripción
-
-NutriComunidad API expone servicios para registrar y consultar a los actores que participan en la donación de alimentos:
-
-- **Comercios** (`businesses`): fruterías, panaderías, supermercados, etc.
-- **Organizaciones** (`organizations`): bancos de alimentos, comedores comunitarios, casas hogar.
-- **Beneficiarios** (`beneficiaries`): personas y sus familias, con datos de contacto y domicilio.
-- **Donaciones** (`donations`): fecha, cantidad, estado y observaciones de cada donación.
-- **Usuarios** (`users`): cuentas de acceso al sistema.
-
-
+Exponer una API segura y documentada para que cada tipo de usuario (Administrador, Beneficiario,
+Comercio y Organización) opere únicamente sobre la información que le corresponde, con los datos
+guardados en PostgreSQL (Neon).
 
 ## Tecnologías
 
-| Tecnología | Versión / detalle |
-|---|---|
-| Java | 17 (toolchain de Gradle) |
-| Spring Boot | 4.1.2 |
-| Gradle | 9.8.2 (Gradle Wrapper incluido) |
-| Spring Web MVC | `spring-boot-starter-webmvc` |
-| Spring JDBC | `spring-boot-starter-jdbc` |
-| PostgreSQL | Driver JDBC (`org.postgresql:postgresql`, en tiempo de ejecución) |
-| JUnit Platform | Pruebas (`spring-boot-starter-test`) |
-
----
-
-## Integrantes del equipo
+- Java 17 y Spring Boot 4.1.2 (Spring MVC, validación)
+- JDBC con `JdbcTemplate` y consultas parametrizadas
+- PostgreSQL (Neon) y driver `org.postgresql`
+- JWT con `com.auth0:java-jwt` 4.4.0 y contraseñas con BCrypt (`spring-security-crypto`)
+- Gradle (wrapper incluido) y Docker para el despliegue
 
 
-| Autor        | Contacto     |
-| ------------ | ------------ |
-| Diego Alberto Juarez Angulo | diegoangulo967@gmail.com |
-| Gael Alejandro Cerrillo Escanero | gace220106@gmail.com |
+## Características y funcionalidades
 
-
----
+- Registro público (Beneficiario, Comercio u Organización) que crea la cuenta y los datos de su rol en una
+  sola transacción, inicio de sesión con JWT y perfil del usuario autenticado.
+- Roles **Administrador**, **Beneficiario**, **Comercio** y **Organizacion**, con permisos por endpoint.
+- Acceso por propietario: cada cuenta está vinculada (`id_usuario`) a su beneficiario, comercio u
+  organización, y solo puede ver y modificar lo suyo (si no, responde 403).
+- CRUD con búsqueda y filtros para todos los módulos, subrecursos (por ejemplo `/beneficiarios/{id}/alergias`)
+  y endpoints `/mio` para el registro propio.
+- Reglas de negocio: total de cada donación calculado a partir de sus detalles, validación de lotes
+  (cantidades y fechas) y alergias asociadas a preferencias del mismo beneficiario.
+- Manejo centralizado de errores con respuestas `{"mensaje": "..."}` sin detalles internos.
+- Administrador inicial opcional, creado a partir de variables de entorno.
 
 ## Estructura del proyecto
 
 ```
-src/main/java/com/example/apibasededatos/
-├── ApiBaseDeDatosApplication.java   # Punto de entrada de Spring Boot
-├── controllers/                     # Controladores REST (endpoints)
-├── dto/                             # Objetos de petición (Create*Request)
-├── models/                          # Modelos de datos (records)
-├── services/                        # Lógica de negocio y almacenamiento en memoria
-└── structures/                      # Estructuras de datos propias
-src/main/resources/
-└── application.properties           # Configuración de la aplicación
+src/main/java/com/nutricomunidad/
+├── controllers/   Endpoints REST (un controlador por recurso)
+├── dto/           Peticiones y respuestas con validaciones
+├── errors/        ManejadorErrores (@RestControllerAdvice) y fábrica de errores
+├── models/        Records que representan las tablas
+├── repositories/  SQL parametrizado con JdbcTemplate (BaseRepository + Filtro)
+├── security/      JWT, interceptor de autenticación, @RequiereRol, roles, CORS y admin inicial
+└── services/      Lógica de negocio, transacciones y acceso por propietario
+src/main/resources/application.properties
+src/test/java/...  Pruebas y lanzador local con PostgreSQL embebido
+sql/schema.sql     Esquema de la base de datos (idempotente) y roles iniciales
+postman/           Colección y entorno de Postman
+Dockerfile         Imagen para el despliegue (Render)
 ```
 
----
+## Requisitos previos
 
-## Módulos y endpoints
+- JDK 17 (si no está instalado, Gradle lo descarga automáticamente)
+- Git
+- Una base PostgreSQL; recomendado [Neon](https://neon.tech)
+- Docker, solo para construir la imagen localmente (opcional)
 
-**URL base local:** `http://localhost:8080`. El puerto no está configurado en `application.properties`, así que se usa el valor por defecto de Spring Boot.
-
-
-
-### Health
-
-Verifica que la API esté en ejecución y que exista conexión con la base de datos.
-
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/api/health` | Devuelve `OK` si la API está activa. |
-| GET | `/api/health/db` | Ejecuta `SELECT 1` mediante `JdbcTemplate` y devuelve `Database OK` si hay conexión con la base de datos. |
-
-### Beneficiaries
-
-Gestiona a los beneficiarios: datos personales, número de integrantes de la familia y domicilio.
-
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/api/beneficiaries` | Lista todos los beneficiarios. |
-| GET | `/api/beneficiaries/{id}` | Obtiene un beneficiario por su `id`. |
-| POST | `/api/beneficiaries` | Crea un beneficiario. |
-| PUT | `/api/beneficiaries/{id}` | Actualiza un beneficiario existente. |
-| DELETE | `/api/beneficiaries/{id}` | Elimina un beneficiario. |
-
-<details>
-<summary>Ejemplo de cuerpo (POST / PUT)</summary>
-
-```json
-{
-  "name": "Carlos",
-  "lastName": "Hernandez Lopez",
-  "phoneNumber": "2223456789",
-  "mail": "carlos.hernandez@example.com",
-  "familyMembers": 4,
-  "street": "Avenida Reforma",
-  "exteriorNumber": "125",
-  "interiorNumber": "2B",
-  "neighborhood": "Centro",
-  "postalCode": "72000",
-  "municipality": "...",
-  "state": "..."
-}
-```
-</details>
-
-### Businesses
-
-Gestiona los comercios donantes: nombre comercial, razón social, giro, contacto y domicilio.
-
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/api/businesses` | Lista todos los comercios. |
-| GET | `/api/businesses/{id}` | Obtiene un comercio por su `id`. |
-| POST | `/api/businesses` | Crea un comercio. |
-| PUT | `/api/businesses/{id}` | Actualiza un comercio existente. |
-| DELETE | `/api/businesses/{id}` | Elimina un comercio. |
-
-<details>
-<summary>Ejemplo de cuerpo (POST / PUT)</summary>
-
-```json
-{
-  "businessName": "Abarrotes La Esperanza",
-  "legalName": "Comercializadora La Esperanza S.A. de C.V.",
-  "typeOfBusiness": "Grocery Store",
-  "phoneNumber": "2224567890",
-  "mail": "contacto@laesperanza.example.com",
-  "street": "Avenida Juarez",
-  "exteriorNumber": "245",
-  "interiorNumber": "...",
-  "neighborhood": "...",
-  "postalCode": "...",
-  "municipality": "...",
-  "state": "..."
-}
-```
-</details>
-
-### Donations
-
-Gestiona las donaciones. Además del CRUD, permite consultar las donaciones eliminadas y restaurar la última eliminada.
-
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/api/donations` | Lista todas las donaciones activas. |
-| GET | `/api/donations/{id}` | Obtiene una donación por su `id`. |
-| POST | `/api/donations` | Crea una donación. |
-| PUT | `/api/donations/{id}` | Actualiza una donación existente. |
-| DELETE | `/api/donations/{id}` | Elimina una donación y la guarda en la pila de eliminadas. |
-| GET | `/api/donations/deleted` | Lista las donaciones eliminadas, de la más reciente a la más antigua. |
-| POST | `/api/donations/restore` | Restaura la última donación eliminada. Devuelve `404` si no hay ninguna. |
-
-<details>
-<summary>Ejemplo de cuerpo (POST / PUT)</summary>
-
-```json
-{
-  "donationDate": "2026-11-12",
-  "totalQuantity": 25.5,
-  "status": "PENDING",
-  "observations": "Donation of fruits, vegetables, rice and beans."
-}
-```
-</details>
-
-### Organizations
-
-Gestiona las organizaciones receptoras: nombre, tipo, responsable, contacto y domicilio.
-
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/api/organizations` | Lista todas las organizaciones. |
-| GET | `/api/organizations/{id}` | Obtiene una organización por su `id`. |
-| POST | `/api/organizations` | Crea una organización. |
-| PUT | `/api/organizations/{id}` | Actualiza una organización existente. |
-| DELETE | `/api/organizations/{id}` | Elimina una organización. |
-
-<details>
-<summary>Ejemplo de cuerpo (POST / PUT)</summary>
-
-```json
-{
-  "nameORG": "Fundacion Manos Unidas",
-  "typeOfORG": "Non-Profit Organization",
-  "manager": "Laura Martinez Garcia",
-  "phoneNumber": "2225678901",
-  "mail": "contacto@manosunidas.example.com",
-  "street": "Calle 5 Sur",
-  "exteriorNumber": "318",
-  "interiorNumber": "N/A",
-  "neighborhood": "...",
-  "postalCode": "...",
-  "municipality": "...",
-  "state": "..."
-}
-```
-</details>
-
-### Users
-
-Gestiona las cuentas de usuario del sistema.
-
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/api/users` | Lista todos los usuarios. |
-| GET | `/api/users/{id}` | Obtiene un usuario por su `id`. |
-| POST | `/api/users` | Crea un usuario. |
-| PUT | `/api/users/{id}` | Actualiza un usuario existente. |
-| DELETE | `/api/users/{id}` | Elimina un usuario. |
-
-<details>
-<summary>Ejemplo de cuerpo (POST / PUT)</summary>
-
-```json
-{
-  "name": "admin",
-  "mail": "admin@nutricomunidad.example.com",
-  "password": "Demo1234!Secure"
-}
-```
-</details>
-
----
-
-## Estructuras de datos
-
-La API todavía no usa una base de datos persistente para sus recursos. Cada **service** (`@Service`) mantiene los registros en memoria mediante estructuras de datos implementadas en el paquete `structures`.
-
-Los **controllers** no acceden a estas estructuras directamente. Reciben la petición y delegan la operación en el service correspondiente.
-
-### Estructuras de almacenamiento
-
-| Estructura | Tipo | Dónde se usa | Propósito | Operaciones |
-|---|---|---|---|---|
-| `SinglyLinkedList<T>` | Lista simplemente enlazada (genérica) | `UsersService`, `BeneficiariesService`, `BusinessesService`, `OrganizationsService`, `DonationsService` | Simula la "tabla" de cada recurso. Guarda los registros en orden de inserción. | `add`, `find`, `replace`, `remove`, `toList`, `size`, `isEmpty` |
-| `LinkedStack<T>` | Pila enlazada (LIFO, genérica) | `DonationsService` (`pilaEliminadas`) | Guarda las donaciones eliminadas para poder consultarlas y restaurar la última. | `push`, `pop`, `peek`, `toList`, `size`, `isEmpty` |
-| `Node<T>` | Nodo enlazado (auxiliar, visibilidad de paquete) | Interno a `SinglyLinkedList` y `LinkedStack` | Almacena un valor y la referencia al siguiente nodo. | — |
-
-### Modelos de datos
-
-Los modelos y DTOs **no son estructuras de almacenamiento**. Definen la forma de los datos que se guardan dentro de las estructuras anteriores y que se intercambian en las peticiones.
-
-| Tipo | Clases | Uso |
-|---|---|---|
-| Modelos (`record`) | `users`, `beneficiaries`, `businesses`, `organizations`, `donations` | Representan cada registro almacenado. Incluyen el campo `id`. |
-| DTOs (`record`) | `CreateUserRequest`, `CreateBeneficiaryRequest`, `CreateBusinessRequest`, `CreateOrganizationRequest`, `CreateDonationRequest` | Cuerpo de las peticiones `POST` y `PUT`. No incluyen `id`. |
-
----
-
-## Instalación y ejecución
-
-### Requisitos previos
-
-- **JDK 17.**
-- **Git.**
-- **PostgreSQL** accesible, para que el endpoint `/api/health/db` funcione. El proyecto incluye el driver de PostgreSQL y lee la conexión desde variables de entorno.
-- No es necesario instalar Gradle, porque el proyecto incluye el Gradle Wrapper.
-
-### 1. Clonar el repositorio
+## Instalación
 
 ```bash
 git clone https://github.com/DiegoNIX75/NutriComunidadAPI.git
 cd NutriComunidadAPI
+git switch develop
 ```
 
-### 2. Configurar las variables de entorno
+## Variables de entorno
 
-`application.properties` importa un archivo `.env` opcional desde la raíz del proyecto (`spring.config.import=optional:file:.env[.properties]`) y usa estas variables:
+Copia `.env.example` como `.env` en la raíz y completa los valores. El archivo `.env` no se sube al
+repositorio.
 
-| Variable | Uso |
-|---|---|
-| `DB_URL` | URL JDBC de la base de datos (`spring.datasource.url`). |
-| `DB_USER` | Usuario de la base de datos (`spring.datasource.username`). |
-| `DB_PASSWORD` | Contraseña de la base de datos (`spring.datasource.password`). |
+| Variable | Descripción |
+| --- | --- |
+| `DB_URL` | URL JDBC, por ejemplo `jdbc:postgresql://<host>.neon.tech/<base>?sslmode=require` |
+| `DB_USER` / `DB_PASSWORD` | Usuario y contraseña de la base |
+| `JWT_SECRET` | Cadena aleatoria de **al menos 32 caracteres** (la aplicación no arranca sin ella) |
+| `JWT_EXPIRACION_HORAS` | Vigencia del token (por defecto 8) |
+| `CORS_ORIGENES` | Orígenes permitidos separados por coma, con protocolo y sin `/` final. Ejemplo: `http://localhost:*,https://<frontend>.vercel.app`. Si está vacío se permite `http://localhost:*` |
+| `PORT` | Puerto HTTP (por defecto 8080; Render lo asigna automáticamente) |
+| `ADMIN_CORREO` / `ADMIN_PASSWORD` | Opcionales: crean el primer Administrador al iniciar si el correo no existe |
+| `DB_POOL_MAX` | Opcional: tamaño máximo del pool de conexiones (por defecto 5) |
 
-Pasos:
+## Base de datos
 
-1. Crea un archivo `.env` en la raíz del proyecto. Ya está incluido en `.gitignore`.
-2. Define en él las tres variables con los valores de tu instancia de PostgreSQL, en formato `CLAVE=valor`.
+1. En el *SQL Editor* de Neon ejecuta `sql/schema.sql`. Crea las tablas, las llaves, las restricciones y
+   los 4 roles. Es idempotente: puede ejecutarse varias veces sin perder datos.
+2. En la cadena de conexión de Neon usa el host **sin `-pooler`** y conviértela al formato JDBC:
+   `postgresql://usuario:contraseña@host/base?sslmode=require` → `DB_URL=jdbc:postgresql://host/base?sslmode=require`,
+   con `DB_USER` y `DB_PASSWORD` por separado.
 
-
-
-### 3. Ejecutar el proyecto
-
-En Linux o macOS:
+## Ejecución local
 
 ```bash
-./gradlew bootRun
+./gradlew bootRun        # Windows: gradlew.bat bootRun
 ```
 
-En Windows:
+La API queda en `http://localhost:8080`. Comprobación: `GET /api/health/db` debe responder
+«Conexión a la base de datos correcta».
 
-```bash
-gradlew.bat bootRun
-```
+- Sin Neon: `./gradlew bootTestRun` levanta la API con un PostgreSQL embebido y temporal.
+- Pruebas: `./gradlew test` (38 pruebas: JWT, servicios, validaciones e integración completa).
+- Docker: `docker build -t nutricomunidad-api .` y `docker run --env-file .env -p 8080:8080 nutricomunidad-api`.
 
-Este comando compila el proyecto e inicia la aplicación Spring Boot mediante Gradle.
+## Endpoints disponibles
 
-### 4. Verificar el funcionamiento
+Todos usan el prefijo `/api`. Respuestas: 200 (consulta o edición), 201 (creación), 204 (eliminación).
 
-```bash
-curl http://localhost:8080/api/health
-curl http://localhost:8080/api/health/db
-curl http://localhost:8080/api/beneficiaries
-```
+| Recurso | Endpoints |
+| --- | --- |
+| Salud | `GET /health` · `GET /health/db` (públicos) |
+| Autenticación | `POST /auth/registro` · `POST /auth/login` (públicos) · `GET/PUT /auth/yo` · `PUT /auth/yo/contrasena` |
+| Usuarios (Administrador) | `GET/POST /usuarios` · `GET/PUT/DELETE /usuarios/{id}` · `PATCH /usuarios/{id}/estado` · `PATCH /usuarios/{id}/rol` |
+| Roles | `GET/POST /roles` · `GET/PUT/DELETE /roles/{id}` |
+| Beneficiarios | `GET/POST /beneficiarios` · `GET/PUT /beneficiarios/mio` · `GET/PUT/DELETE /beneficiarios/{id}` · `GET /beneficiarios/{id}/preferencias` · `GET /beneficiarios/{id}/solicitudes` · `GET/POST /beneficiarios/{id}/alergias` · `DELETE /beneficiarios/{id}/alergias/{idPreferencias}/{idAlimento}` |
+| Preferencias | `GET/POST /preferencias` · `GET/PUT/DELETE /preferencias/{id}` |
+| Organizaciones | `GET/POST /organizaciones` · `GET/PUT /organizaciones/mio` · `GET/PUT/DELETE /organizaciones/{id}` · `GET /organizaciones/{id}/solicitudes` · `GET /organizaciones/{id}/inventarios` |
+| Comercios | `GET/POST /comercios` · `GET/PUT /comercios/mio` · `GET/PUT/DELETE /comercios/{id}` |
+| Categorías | `GET/POST /categorias` · `GET/PUT/DELETE /categorias/{id}` · `GET /categorias/{id}/alimentos` |
+| Alimentos | `GET/POST /alimentos` · `GET/PUT/DELETE /alimentos/{id}` |
+| Recetas | `GET/POST /recetas` · `GET/PUT/DELETE /recetas/{id}` · `POST /recetas/{id}/ingredientes` · `PUT/DELETE /recetas/{id}/ingredientes/{idDetalle}` |
+| Solicitudes | `GET/POST /solicitudes` · `GET/PUT/DELETE /solicitudes/{id}` · `PATCH /solicitudes/{id}/estado` · `GET /solicitudes/{id}/entregas` |
+| Entregas | `GET/POST /entregas` · `GET/PUT/DELETE /entregas/{id}` · `PATCH /entregas/{id}/estado` |
+| Donaciones | `GET/POST /donaciones` · `GET/PUT/DELETE /donaciones/{id}` · `POST /donaciones/{id}/detalles` · `PUT/DELETE /donaciones/{id}/detalles/{idDetalle}` |
+| Inventarios | `GET/POST /inventarios` · `GET/PUT/DELETE /inventarios/{id}` · `GET /inventarios/{id}/lotes` |
+| Lotes | `GET/POST /lotes` · `GET/PUT/DELETE /lotes/{id}` |
 
-### Pruebas con Postman
+Los listados aceptan filtros opcionales por query string (por ejemplo `?buscar=`, `?estado=`,
+`?idCategoria=`, `?caducaAntesDe=AAAA-MM-DD`).
 
-El equipo cuenta con la colección de Postman **AlimentacionSaludable**. Para usarla:
+## Autenticación y seguridad
 
-1. Asigna a la variable `{{url}}` el valor `http://localhost:8080/api`.
-2. Ten en cuenta que la colección no incluye `GET /api/health/db`, `GET /api/donations/deleted` ni `POST /api/donations/restore`.
+- `POST /api/auth/login` devuelve un JWT (HMAC256) con el id, el nombre, el rol y la expiración. Las demás
+  peticiones lo envían en `Authorization: Bearer <token>`.
+- Las contraseñas se guardan con BCrypt y nunca se devuelven.
+- El registro público no permite crear Administradores.
+- Permisos por rol: la consulta del catálogo está abierta a cualquier usuario autenticado; usuarios y roles
+  solo los gestiona el Administrador; cada rol modifica sus propios módulos (por ejemplo, Comercio sus
+  donaciones y Organización sus solicitudes e inventario). Las eliminaciones principales son solo del
+  Administrador.
+- Errores: 400 (validación o regla de negocio), 401 (sin token, token inválido o expirado), 403 (sin
+  permiso), 404, 409 (duplicado o registro relacionado), 500/503 (sin detalles internos).
 
----
+## Pruebas con Postman
+
+Importa postman/NutriComunidad.postman_collection.json y postman/NutriComunidad.postman_environment.json.
+En el entorno define baseUrl, adminCorreo y adminPassword (los de ADMIN_CORREO y ADMIN_PASSWORD).
+El login guarda el token automáticamente y la colección encadena los IDs.
+
+## Despliegue (Render)
+
+1. New → Web Service → este repositorio → Runtime *Docker* (usa el Dockerfile).
+2. Variables: las de la tabla anterior, sin PORT. CORS_ORIGENES debe incluir el dominio del frontend
+   en Vercel.
+3. Comprobación: https://<servicio>.onrender.com/api/health/db.
