@@ -110,3 +110,42 @@ La API queda en `http://localhost:8080`. Comprobación: `GET /api/health/db` deb
 - Sin Neon: `./gradlew bootTestRun` levanta la API con un PostgreSQL embebido y temporal.
 - Pruebas: `./gradlew test` (38 pruebas: JWT, servicios, validaciones e integración completa).
 - Docker: `docker build -t nutricomunidad-api .` y `docker run --env-file .env -p 8080:8080 nutricomunidad-api`.
+
+## Endpoints disponibles
+
+Todos usan el prefijo `/api`. Respuestas: 200 (consulta o edición), 201 (creación), 204 (eliminación).
+
+| Recurso | Endpoints |
+| --- | --- |
+| Salud | `GET /health` · `GET /health/db` (públicos) |
+| Autenticación | `POST /auth/registro` · `POST /auth/login` (públicos) · `GET/PUT /auth/yo` · `PUT /auth/yo/contrasena` |
+| Usuarios (Administrador) | `GET/POST /usuarios` · `GET/PUT/DELETE /usuarios/{id}` · `PATCH /usuarios/{id}/estado` · `PATCH /usuarios/{id}/rol` |
+| Roles | `GET/POST /roles` · `GET/PUT/DELETE /roles/{id}` |
+| Beneficiarios | `GET/POST /beneficiarios` · `GET/PUT /beneficiarios/mio` · `GET/PUT/DELETE /beneficiarios/{id}` · `GET /beneficiarios/{id}/preferencias` · `GET /beneficiarios/{id}/solicitudes` · `GET/POST /beneficiarios/{id}/alergias` · `DELETE /beneficiarios/{id}/alergias/{idPreferencias}/{idAlimento}` |
+| Preferencias | `GET/POST /preferencias` · `GET/PUT/DELETE /preferencias/{id}` |
+| Organizaciones | `GET/POST /organizaciones` · `GET/PUT /organizaciones/mio` · `GET/PUT/DELETE /organizaciones/{id}` · `GET /organizaciones/{id}/solicitudes` · `GET /organizaciones/{id}/inventarios` |
+| Comercios | `GET/POST /comercios` · `GET/PUT /comercios/mio` · `GET/PUT/DELETE /comercios/{id}` |
+| Categorías | `GET/POST /categorias` · `GET/PUT/DELETE /categorias/{id}` · `GET /categorias/{id}/alimentos` |
+| Alimentos | `GET/POST /alimentos` · `GET/PUT/DELETE /alimentos/{id}` |
+| Recetas | `GET/POST /recetas` · `GET/PUT/DELETE /recetas/{id}` · `POST /recetas/{id}/ingredientes` · `PUT/DELETE /recetas/{id}/ingredientes/{idDetalle}` |
+| Solicitudes | `GET/POST /solicitudes` · `GET/PUT/DELETE /solicitudes/{id}` · `PATCH /solicitudes/{id}/estado` · `GET /solicitudes/{id}/entregas` |
+| Entregas | `GET/POST /entregas` · `GET/PUT/DELETE /entregas/{id}` · `PATCH /entregas/{id}/estado` |
+| Donaciones | `GET/POST /donaciones` · `GET/PUT/DELETE /donaciones/{id}` · `POST /donaciones/{id}/detalles` · `PUT/DELETE /donaciones/{id}/detalles/{idDetalle}` |
+| Inventarios | `GET/POST /inventarios` · `GET/PUT/DELETE /inventarios/{id}` · `GET /inventarios/{id}/lotes` |
+| Lotes | `GET/POST /lotes` · `GET/PUT/DELETE /lotes/{id}` |
+
+Los listados aceptan filtros opcionales por query string (por ejemplo `?buscar=`, `?estado=`,
+`?idCategoria=`, `?caducaAntesDe=AAAA-MM-DD`).
+
+## Autenticación y seguridad
+
+- `POST /api/auth/login` devuelve un JWT (HMAC256) con el id, el nombre, el rol y la expiración. Las demás
+  peticiones lo envían en `Authorization: Bearer <token>`.
+- Las contraseñas se guardan con BCrypt y nunca se devuelven.
+- El registro público no permite crear Administradores.
+- Permisos por rol: la consulta del catálogo está abierta a cualquier usuario autenticado; usuarios y roles
+  solo los gestiona el Administrador; cada rol modifica sus propios módulos (por ejemplo, Comercio sus
+  donaciones y Organización sus solicitudes e inventario). Las eliminaciones principales son solo del
+  Administrador.
+- Errores: 400 (validación o regla de negocio), 401 (sin token, token inválido o expirado), 403 (sin
+  permiso), 404, 409 (duplicado o registro relacionado), 500/503 (sin detalles internos).
