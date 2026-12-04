@@ -149,3 +149,16 @@ Los listados aceptan filtros opcionales por query string (por ejemplo `?buscar=`
   Administrador.
 - Errores: 400 (validación o regla de negocio), 401 (sin token, token inválido o expirado), 403 (sin
   permiso), 404, 409 (duplicado o registro relacionado), 500/503 (sin detalles internos).
+
+## Pruebas con Postman
+
+Importa postman/NutriComunidad.postman_collection.json y postman/NutriComunidad.postman_environment.json.
+En el entorno define baseUrl, adminCorreo y adminPassword (los de ADMIN_CORREO y ADMIN_PASSWORD).
+El login guarda el token automáticamente y la colección encadena los IDs.
+
+## Despliegue (Render)
+
+1. New → Web Service → este repositorio → Runtime *Docker* (usa el Dockerfile).
+2. Variables: las de la tabla anterior, sin PORT. CORS_ORIGENES debe incluir el dominio del frontend
+   en Vercel.
+3. Comprobación: https://<servicio>.onrender.com/api/health/db.
